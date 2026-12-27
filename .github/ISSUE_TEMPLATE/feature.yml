@@ -48,4 +48,4 @@ body:
     id: depends
     attributes:
       label: Depends on
-      description: Issues that must land first.
+      description: Issues that must land first. Also add them as "Blocked by" links, which the ticket tool checks.
