@@ -4,8 +4,8 @@ Run [dbt](https://www.getdbt.com/) projects on [Plasma](https://github.com/frivo
 dataframe and SQL engine with a Python API.
 
 > [!WARNING]
-> **There is nothing to install yet.** The repository holds the package skeleton and the plan.
-> Most features also need work in Plasma first. Follow the
+> **You cannot build models yet.** dbt can read a Plasma profile and parse a project, but Plasma
+> cannot run SQL yet, so commands that connect stop with an error. Follow the
 > [v0.1 issues](https://github.com/frivol-io/dbt-plasma/issues) for progress.
 
 ## What it will do
@@ -50,6 +50,38 @@ def model(dbt, session):
     return orders.group_by("customer_id").agg(pm.col("amount").sum().alias("revenue"))
 ```
 
+## Try it
+
+You need Python 3.11 or newer. Install from source:
+
+```sh
+python -m pip install dbt-core git+https://github.com/frivol-io/dbt-plasma
+```
+
+Add a profile to `~/.dbt/profiles.yml`. The first line must match `profile` in your
+`dbt_project.yml`:
+
+```yaml
+my_project:
+  target: dev
+  outputs:
+    dev:
+      type: plasma
+      path: dev.plasma
+      schema: main
+      memory_limit: 8GB
+      threads: 4
+```
+
+| Option | Required | Meaning |
+|---|---|---|
+| `path` | Yes | Path to the Plasma database |
+| `schema` | Yes | Default schema that dbt builds in |
+| `memory_limit` | No | Most memory Plasma may use: a size (`8GB`) or a share of RAM (`80%`) |
+| `threads` | No | How many models dbt runs at the same time. Default: 1 |
+
+`dbt parse` works. `dbt debug` checks the profile, then reports that Plasma is not ready.
+
 ## Work on it
 
 You need Python 3.11 or newer.
@@ -57,7 +89,7 @@ You need Python 3.11 or newer.
 ```sh
 git clone https://github.com/frivol-io/dbt-plasma
 cd dbt-plasma
-python -m pip install pytest
+python -m pip install -e '.[test]'
 python -m pytest
 ```
 

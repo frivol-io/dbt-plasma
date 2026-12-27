@@ -7,7 +7,7 @@
    no issue for your idea, open one first.
 2. Create a branch from `main`, or from a fork if you cannot push here.
 3. Make the change, with tests and docs.
-4. Run `python -m pytest`.
+4. Run `python -m pip install -e '.[test]'` once, then `python -m pytest`.
 5. Open a pull request, fill in the template and link the issue with `Closes #123`.
 
 A code owner reviews every pull request. CI must pass before it can be merged.

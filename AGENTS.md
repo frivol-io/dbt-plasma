@@ -3,8 +3,8 @@
 Rules for everyone changing this repository, human or coding agent. `CLAUDE.md` links here.
 
 dbt-plasma is the dbt adapter for [Plasma](https://github.com/frivol-io/plasma), a dataframe and
-SQL engine. **Status:** package skeleton only. Connections, macros and materializations do not
-exist yet.
+SQL engine. **Status:** dbt loads the adapter, checks the profile and parses projects. Connecting
+stops with an error, because Plasma cannot run SQL yet. Macros and materializations do not exist.
 
 ## Before you start
 
@@ -17,7 +17,7 @@ exist yet.
 
 | Task | Command |
 |---|---|
-| Install test dependencies | `python -m pip install pytest` |
+| Install the package and test dependencies | `python -m pip install -e '.[test]'` |
 | Run all tests | `python -m pytest` |
 | Run one test file | `python -m pytest tests/test_smoke.py` |
 | Check commits (needs `just` and `committed`) | `just commits` |
@@ -28,8 +28,8 @@ exist yet.
 
 | Path | What lives there |
 |---|---|
-| `src/dbt/adapters/plasma/` | Adapter package. Connection manager, relation and column classes go here |
-| `src/dbt/include/plasma/` | Macros and materializations. Does not exist yet |
+| `src/dbt/adapters/plasma/` | Adapter, connection manager and profile options. Relations and columns use dbt's own classes until Plasma needs something different |
+| `src/dbt/include/plasma/` | dbt project file and `dbt init` questions. Macros and materializations go here |
 | `tests/` | Unit tests. dbt's adapter test suite goes here too |
 | `scripts/` | Commit checks and the ticket tool |
 | `.github/` | CI, issue forms and the pull request template |
