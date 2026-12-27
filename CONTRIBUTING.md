@@ -3,8 +3,8 @@
 ## Make a change
 
 1. Pick an [open issue](https://github.com/frivol-io/dbt-plasma/issues) and comment that you are
-   working on it. Skip issues labelled `agent:working`: a coding agent has them. If there is no
-   issue for your idea, open one first.
+   working on it. Skip issues with an `agent:` label: they are for coding agents. If there is
+   no issue for your idea, open one first.
 2. Create a branch from `main`, or from a fork if you cannot push here.
 3. Make the change, with tests and docs.
 4. Run `python -m pytest`.
@@ -45,6 +45,14 @@ Rebase, do not merge `main` into your branch:
 git fetch origin main
 git rebase origin/main
 git push --force-with-lease
+```
+
+This needs a full clone. If yours is shallow or has only one branch, run this first (leave out
+`--unshallow` if the clone is not shallow):
+
+```sh
+git remote set-branches origin '*'
+git fetch --unshallow origin
 ```
 
 Pushing cancels existing approvals, so do this when a reviewer asks or just before merging.
