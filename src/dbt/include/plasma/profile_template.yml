@@ -1,0 +1,12 @@
+fixed:
+  type: plasma
+prompts:
+  path:
+    hint: path to the Plasma database, for example dev.plasma
+  schema:
+    hint: default schema that dbt builds in
+    default: main
+  threads:
+    hint: number of models to run at the same time
+    type: int
+    default: 1
