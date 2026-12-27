@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dbt-plasma"
+version = "0.0.0"
+description = "dbt adapter for Plasma, the bloody fast dataframe and SQL engine written in Blood."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "The Plasma Authors" }]
+classifiers = ["Development Status :: 2 - Pre-Alpha", "Framework :: dbt"]
+
+[project.urls]
+Homepage = "https://github.com/frivol-io/dbt-plasma"
+Issues = "https://github.com/frivol-io/dbt-plasma/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dbt"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
