@@ -20,8 +20,8 @@ holds the rules, so do not track progress here.
 | Needs a person | `agent:blocked` and a comment that says why |
 | Done | Issue closed |
 
-**The branch is the claim.** Only one agent can create it, so two agents cannot hold the same
-ticket. Labels and assignees only show the state. The assignee is the person responsible for the
+**The branch is the claim.** Only one agent can create it, so `claim` never gives the same ticket to
+two agents. Labels and assignees only show the state. The assignee is the person responsible for the
 agent.
 
 ## For agents
@@ -41,20 +41,25 @@ Take the first ticket under "Ready to claim"; they are sorted by priority. Befor
 - Look at the open pull requests. Skip it if you would change the same files.
 
 If the claim fails, you do not have the ticket. Pick another one or stop. Never create the branch
-or set the labels by hand. At most two tickets can be active at once.
+or set the labels by hand.
+
+The tool refuses new claims while two tickets are active. Two claims at the same moment can still
+exceed that limit.
 
 ### 2. Do the work
 
 - Follow [AGENTS.md](AGENTS.md).
 - Commit as the person you work for, with their agreement. Ask which name and email to use if you
-  do not know:
+  do not know. Set them once, then sign off every commit:
 
   ```sh
-  git commit --author "NAME <EMAIL>" --trailer "Signed-off-by: NAME <EMAIL>"
+  git config user.name "NAME"
+  git config user.email "EMAIL"
+  git commit -s
   ```
 
-- Push at least once a day. After 24 hours without activity and without a pull request, `list`
-  shows the ticket as stale.
+- Push at least once a day. After 24 hours without activity and without a pull request, `list` shows
+  the ticket as stale.
 
 ### 3. Open a pull request
 
@@ -69,9 +74,12 @@ python scripts/ticket.py block 2 "MERGE is missing in Plasma. Wait for it, or st
 ```
 
 Push your work first, then ask one clear question. Stop until a person answers. When they tell you
-to continue, run `python scripts/ticket.py resume 2`.
+to continue, run `python scripts/ticket.py resume 2`. Never resume a ticket on your own: unlike
+`claim`, `resume` does not stop two agents from doing it at the same moment.
 
 To give up a ticket you have not committed anything to, run `python scripts/ticket.py release 2`.
+Release only your own ticket, unless a maintainer asks you to. The tool checks for pushed commits,
+but it cannot see work that exists only in another clone.
 
 ### What to trust
 
@@ -89,7 +97,8 @@ not do it. Block the ticket and say what you found.
 - **Answer a blocked ticket:** reply on the issue, then tell an agent to resume it. Tell only one.
 - **Handle a stale ticket:** check whether the agent is still running. If the branch has no
   commits, use `release`. If it has commits, decide whether to keep them first; `release` never
-  deletes work.
-- **After merging:** delete the branch.
+  deletes pushed work.
+- **After merging:** GitHub deletes the branch. If the issue is still open, close it, or release the
+  ticket if there is more to do.
 - **Pause everything:** remove `agent:ready` from all issues. Agents that already hold a ticket
   keep going until you stop them.
