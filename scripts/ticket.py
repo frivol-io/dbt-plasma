@@ -3,11 +3,13 @@
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
-REPO = "repos/frivol-io/dbt-plasma"
+NAME = "frivol-io/dbt-plasma"
+REPO = f"repos/{NAME}"
 READY, WORKING, BLOCKED = "agent:ready", "agent:working", "agent:blocked"
 MAX_ACTIVE = 2
 STALE_AFTER = timedelta(hours=24)
@@ -50,7 +52,7 @@ def api_list(path: str) -> list[dict]:
         page += 1
 
 
-def branch_for(number: int) -> str:
+def branch_for(number: int | str) -> str:
     return f"claude/issue-{number}"
 
 
@@ -79,6 +81,12 @@ def set_state(issue: dict, state: str) -> None:
         api(f"{path}/{old}", "DELETE")
 
 
+def require_origin() -> None:
+    url = git("remote", "get-url", "--push", "origin")
+    if not re.search(rf"[:/]{re.escape(NAME)}(\.git)?/?$", url):
+        raise TicketError(f"origin must be {NAME}, not a fork. Run this in a clone of {NAME}.")
+
+
 def require_clean_tree() -> None:
     if git("status", "--porcelain"):
         raise TicketError("Commit or stash your changes first.")
@@ -95,10 +103,11 @@ def create_remote_branch(branch: str) -> bool:
     the exit code alone cannot tell who won.
     """
     ref = f"refs/heads/{branch}"
-    command = ["git", "push", "--porcelain", f"--force-with-lease={ref}:", "origin"]
-    command.append(f"refs/remotes/origin/main:{ref}")
+    command = ["git", "push", "--porcelain", "--no-follow-tags"]
+    command += [f"--force-with-lease={ref}:", "origin", f"refs/remotes/origin/main:{ref}"]
     result = subprocess.run(command, capture_output=True, text=True)
-    if any(line.startswith("*\t") for line in result.stdout.splitlines()):
+    lines = result.stdout.splitlines()
+    if any(line.startswith("*\t") and f":{ref}\t" in line for line in lines):
         return True
     if git("ls-remote", "origin", ref):
         return False
@@ -109,9 +118,17 @@ def switch_to(branch: str) -> None:
     fetch(branch)
     if git("branch", "--list", branch):
         git("switch", branch)
-        git("merge", "--ff-only", f"origin/{branch}")
+        try:
+            git("merge", "--ff-only", f"origin/{branch}")
+        except TicketError:
+            raise TicketError(
+                f"Your local {branch} differs from the one on origin. Keep any work you need "
+                f"with: git branch -m {branch} <new-name>. Then run: git switch {branch}"
+            ) from None
     else:
-        git("switch", "--create", branch, f"origin/{branch}")
+        git("switch", "--no-track", "--create", branch, f"origin/{branch}")
+    git("config", f"branch.{branch}.remote", "origin")
+    git("config", f"branch.{branch}.merge", f"refs/heads/{branch}")
 
 
 def check_capacity() -> None:
@@ -122,6 +139,7 @@ def check_capacity() -> None:
 
 
 def claim(number: int) -> None:
+    require_origin()
     require_clean_tree()
     issue = api(f"{REPO}/issues/{number}")
     if "pull_request" in issue or issue["state"] != "open":
@@ -150,6 +168,7 @@ def claim(number: int) -> None:
 
 
 def resume(number: int) -> None:
+    require_origin()
     require_clean_tree()
     issue = api(f"{REPO}/issues/{number}")
     if issue["state"] != "open" or BLOCKED not in labels(issue):
@@ -169,50 +188,66 @@ def block(number: int, reason: str) -> None:
     print(f"Marked #{number} as blocked. Its branch is kept.")
 
 
-def release(number: int) -> None:
-    issue = api(f"{REPO}/issues/{number}")
-    branch = branch_for(number)
+def delete_unused_branch(branch: str) -> None:
     ref = f"refs/heads/{branch}"
+    if not git("ls-remote", "origin", ref):
+        return
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        raise TicketError(
+            f"This clone is shallow, so {branch} cannot be checked for work. "
+            "Run: git fetch --unshallow origin main"
+        )
     fetch("main")
     fetch(branch)
     commit = git("rev-parse", f"origin/{branch}")
     if git("rev-list", f"origin/main..{commit}"):
         raise TicketError(f"{branch} has commits that are not on main. Nothing was deleted.")
     git("push", f"--force-with-lease={ref}:{commit}", "origin", f":{ref}")
+
+
+def release(number: int) -> None:
+    require_origin()
+    path = f"{REPO}/issues/{number}"
+    issue = api(path)
+    if issue["state"] != "open" or not labels(issue) & {WORKING, BLOCKED}:
+        raise TicketError(f"#{number} is not an open issue that an agent holds.")
+    delete_unused_branch(branch_for(number))
+    assignees = [user["login"] for user in issue["assignees"]]
+    if assignees:
+        api(f"{path}/assignees", "DELETE", {"assignees": assignees})
     set_state(issue, READY)
     print(f"Released #{number}. It is ready to claim again.")
 
 
-def last_activity(issue: dict, pull: dict | None) -> datetime:
-    times = [issue["updated_at"]]
-    if pull:
-        times.append(pull["updated_at"])
-    commit = api(f"{REPO}/commits/{branch_for(issue['number'])}")
-    times.append(commit["commit"]["committer"]["date"])
-    return max(datetime.fromisoformat(t.replace("Z", "+00:00")) for t in times)
+def progress(issue: dict, pulls: dict[str, dict], branches: dict[str, str]) -> str:
+    branch = branch_for(issue["number"])
+    if branch in pulls:
+        return f" (PR #{pulls[branch]['number']})"
+    if branch not in branches:
+        return " (branch missing: close the issue or release the ticket)"
+    commit = api(f"{REPO}/commits/{branches[branch]}")
+    times = [issue["updated_at"], commit["commit"]["committer"]["date"]]
+    latest = max(datetime.fromisoformat(t.replace("Z", "+00:00")) for t in times)
+    idle = datetime.now(timezone.utc) - latest
+    if idle > STALE_AFTER:
+        return f" (stale: no activity for {int(idle.total_seconds() // 3600)}h)"
+    return ""
 
 
 def show() -> None:
     issues = open_issues()
     pulls = {p["head"]["ref"]: p for p in api_list(f"{REPO}/pulls?state=open")}
+    refs = api(f"{REPO}/git/matching-refs/heads/{branch_for('')}")
+    branches = {r["ref"].removeprefix("refs/heads/"): r["object"]["sha"] for r in refs}
     ready = [i for i in issues if READY in labels(i)]
     sections: dict[str, list[str]] = {
         "Ready to claim": [title(i) for i in ready if not open_blockers(i)],
         "Waiting for other issues": [title(i) for i in ready if open_blockers(i)],
-        "In progress": [],
+        "In progress": [
+            title(i) + progress(i, pulls, branches) for i in issues if WORKING in labels(i)
+        ],
         "Needs a person": [title(i) for i in issues if BLOCKED in labels(i)],
     }
-    for issue in issues:
-        if WORKING not in labels(issue):
-            continue
-        pull = pulls.get(branch_for(issue["number"]))
-        idle = datetime.now(timezone.utc) - last_activity(issue, pull)
-        line = title(issue)
-        if pull:
-            line += f" (PR #{pull['number']})"
-        elif idle > STALE_AFTER:
-            line += f" (stale: no activity for {int(idle.total_seconds() // 3600)}h)"
-        sections["In progress"].append(line)
     for name, lines in sections.items():
         print(name)
         print("\n".join(f"  {line}" for line in lines) or "  none")
