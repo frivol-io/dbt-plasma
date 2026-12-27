@@ -20,5 +20,5 @@ Issues = "https://github.com/frivol-io/dbt-plasma/issues"
 packages = ["src/dbt"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 testpaths = ["tests"]
